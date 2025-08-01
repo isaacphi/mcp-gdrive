@@ -1,0 +1,22 @@
+apiVersion: v2
+name: mcp-gdrive
+description: A Helm chart for MCP Google Drive Server - Model Context Protocol integration for Google Drive and Sheets
+type: application
+version: 0.1.0
+appVersion: "0.2.0"
+
+maintainers:
+  - name: Phil Isaac
+    email: phil@example.com
+
+keywords:
+  - mcp
+  - model-context-protocol
+  - google-drive
+  - google-sheets
+  - nodejs
+  - typescript
+
+home: https://github.com/isaacphi/mcp-gdrive
+sources:
+  - https://github.com/isaacphi/mcp-gdrive 

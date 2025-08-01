@@ -77,6 +77,8 @@ Make sure to build the server with either `npm run build` or `npm run watch`.
 
 ### Authentication
 
+#### For Local Development
+
 Next you will need to run `node ./dist/index.js` to trigger the authentication step
 
 You will be prompted to authenticate with your browser. You must authenticate with an account in the same organization as your Google Cloud project.
@@ -84,6 +86,28 @@ You will be prompted to authenticate with your browser. You must authenticate wi
 Your OAuth token is saved in the directory specified by the `GDRIVE_CREDS_DIR` environment variable.
 
 ![Authentication Prompt](https://i.imgur.com/TbyV6Yq.png)
+
+#### For Container Deployment
+
+If you plan to deploy using Docker or Kubernetes, use the authentication setup script:
+
+```bash
+# Option 1: Use .env file (recommended)
+cp .env.example .env
+# Edit .env with your actual OAuth credentials
+
+# Option 2: Set environment variables directly
+export CLIENT_ID="your-client-id"
+export CLIENT_SECRET="your-client-secret"
+
+# Copy your OAuth keys file
+cp gcp-oauth.keys.json ./container-creds/
+
+# Run the setup script
+npm run setup-auth
+```
+
+This will generate the necessary credential files for container deployment. See [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md) for complete container deployment instructions.
 
 ### Usage with Desktop App
 
@@ -104,6 +128,76 @@ To integrate this server with the desktop app, add the following to your app's s
   }
 }
 ```
+
+## 🐳 Container Deployment
+
+This server can be deployed using Docker and Kubernetes/Helm. See the [deployment guide](deploy/DEPLOYMENT.md) for:
+
+- **Docker**: Building and running containers
+- **Kubernetes**: Helm chart deployment
+- **Authentication**: Container-specific OAuth setup
+- **CI/CD**: Automated builds with GitHub Actions
+
+### Quick Start - Docker
+
+```bash
+# Build the image
+docker build -f deploy/Dockerfile -t mcp-gdrive:latest .
+
+# Set up authentication (one-time)
+npm run setup-auth
+
+# Run the container
+docker run -d \
+  --name mcp-gdrive \
+  -e CLIENT_ID="your-client-id" \
+  -e CLIENT_SECRET="your-client-secret" \
+  -v ./container-creds:/app/credentials \
+  mcp-gdrive:latest
+```
+
+### Quick Start - Helm
+
+```bash
+# Create secrets and deploy
+kubectl create secret generic mcp-gdrive-oauth \
+  --from-literal=CLIENT_ID="your-client-id" \
+  --from-literal=CLIENT_SECRET="your-client-secret"
+
+kubectl create configmap mcp-gdrive-oauth-keys \
+  --from-file=gcp-oauth.keys.json=./container-creds/gcp-oauth.keys.json
+
+helm install mcp-gdrive ./deploy/chart
+```
+
+## 🧪 Testing with Colima
+
+For local testing with Kubernetes, use the included Colima test suite:
+
+```bash
+# Setup Colima with Kubernetes
+./test/setup-colima.sh
+
+# Setup authentication
+cp .env.example .env
+# Edit .env with your OAuth credentials
+
+# Copy OAuth keys
+mkdir -p container-creds
+cp gcp-oauth.keys.json container-creds/
+
+# Run end-to-end test
+./test/e2e-colima.sh
+```
+
+This provides a complete test environment that validates:
+- Docker image building
+- Kubernetes deployment
+- Helm chart functionality
+- Authentication setup
+- Integration testing
+
+See [`test/README.md`](test/README.md) for detailed testing documentation.
 
 ## License
 

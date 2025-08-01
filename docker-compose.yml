@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  mcp-gdrive:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: production
+    image: mcp-gdrive:local
+    container_name: mcp-gdrive
+    environment:
+      - CLIENT_ID=${CLIENT_ID}
+      - CLIENT_SECRET=${CLIENT_SECRET}
+      - GDRIVE_CREDS_DIR=/app/credentials
+      - NODE_ENV=production
+    volumes:
+      # Mount credentials directory for persistent OAuth tokens
+      - mcp-gdrive-creds:/app/credentials
+      # Mount OAuth keys file (read-only)
+      - ./container-creds/gcp-oauth.keys.json:/app/credentials/gcp-oauth.keys.json:ro
+      # Optionally mount pre-authenticated tokens
+      - ./container-creds/.gdrive-server-credentials.json:/app/credentials/.gdrive-server-credentials.json
+    restart: unless-stopped
+    # Uncomment if you want to expose a port (useful if adding health checks)
+    # ports:
+    #   - "3000:3000"
+    
+    # Health check using process check (since MCP uses stdio)
+    healthcheck:
+      test: ["CMD", "pgrep", "-f", "node.*index.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Development service with hot reload
+  mcp-gdrive-dev:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: development
+    image: mcp-gdrive:dev
+    container_name: mcp-gdrive-dev
+    environment:
+      - CLIENT_ID=${CLIENT_ID}
+      - CLIENT_SECRET=${CLIENT_SECRET}
+      - GDRIVE_CREDS_DIR=/app/credentials
+      - NODE_ENV=development
+    volumes:
+      # Mount source code for hot reload
+      - .:/app
+      - /app/node_modules
+      # Mount credentials
+      - mcp-gdrive-dev-creds:/app/credentials
+      - ./container-creds/gcp-oauth.keys.json:/app/credentials/gcp-oauth.keys.json:ro
+      - ./container-creds/.gdrive-server-credentials.json:/app/credentials/.gdrive-server-credentials.json
+    restart: unless-stopped
+    profiles:
+      - dev
+    command: ["npm", "run", "watch"]
+
+volumes:
+  mcp-gdrive-creds:
+    driver: local
+  mcp-gdrive-dev-creds:
+    driver: local 

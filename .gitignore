@@ -1,3 +1,17 @@
 .env
 /dist
 /node_modules
+
+# OAuth credentials and tokens (never commit these!)
+gcp-oauth.keys.json
+.gdrive-server-credentials.json
+container-creds/
+local-creds/
+
+# Docker and build artifacts
+docker-compose.override.yml
+.dockerignore
+
+# Test artifacts and reports
+/tmp/mcp-gdrive-e2e-report.txt
+test/custom-test-values.yaml

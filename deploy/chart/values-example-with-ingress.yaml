@@ -1,0 +1,104 @@
+# Example values file with ingress configuration for mcp-gdrive
+# Copy this file and customize for your environment
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/isaacphi/mcp-gdrive
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: false
+  runAsNonRoot: true
+  runAsUser: 1000
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 3000
+
+# Enable ingress for external access
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  hosts:
+    - host: mcp-gdrive.yourdomain.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: mcp-gdrive-tls
+      hosts:
+        - mcp-gdrive.yourdomain.com
+
+resources:
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+autoscaling:
+  enabled: false
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Environment variables for production
+env:
+  - name: NODE_ENV
+    value: "production"
+  - name: GDRIVE_CREDS_DIR
+    value: "/app/credentials"
+
+# OAuth credentials configuration
+oauth:
+  enabled: true
+  secretName: "mcp-gdrive-oauth"
+  keysConfigMap: "mcp-gdrive-oauth-keys"
+
+# Persistent volume for OAuth tokens
+persistence:
+  enabled: true
+  storageClass: "fast-ssd"  # Use your preferred storage class
+  size: 1Gi
+  accessMode: ReadWriteOnce
+
+# Enable health checks if you implement them
+healthCheck:
+  enabled: false  # Set to true when health endpoint is implemented
+  path: /health
+  initialDelaySeconds: 30
+  periodSeconds: 60
+  timeoutSeconds: 10
+  failureThreshold: 3
+
+readinessProbe:
+  enabled: false  # Set to true when health endpoint is implemented
+  path: /health
+  initialDelaySeconds: 10
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 3 

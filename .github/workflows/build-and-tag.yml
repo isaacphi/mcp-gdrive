@@ -1,0 +1,153 @@
+name: Build and Tag Container
+
+on:
+  push:
+    branches: [ main, 'feature/**', deployment ]  # Include feature branches
+    paths-ignore: ['**.md', 'helm/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write  # Need write for git tagging
+  pull-requests: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/mcp-gdrive
+
+jobs:
+  build-and-tag:
+    runs-on: dev-eu1-runners
+    container:
+      image: public.ecr.aws/docker/library/docker:dind
+      options: --privileged
+    environment: dev
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history for git tagging
+        
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+          
+      - name: Generate image tags and deployment strategy
+        id: strategy
+        run: |
+          # Base image name
+          IMAGE_BASE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          
+          # Get base chart version from Chart.yaml (will create this later)
+          if [ -f "deploy/chart/Chart.yaml" ]; then
+            BASE_CHART_VERSION=$(grep '^version:' deploy/chart/Chart.yaml | cut -d' ' -f2)
+          else
+            BASE_CHART_VERSION="0.1.0"
+          fi
+          
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            # Main branch: main-abc1234 (staging-ready)
+            TAG="${IMAGE_BASE}:main-${GITHUB_SHA::8}"
+            CHART_VERSION="${BASE_CHART_VERSION}-main-${GITHUB_SHA::8}"
+            BUILD_TYPE="Main branch (staging-ready)"
+            DEPLOY_TO_DEV="false"
+          elif [ "${{ github.ref_name }}" = "deployment" ]; then
+            # Deployment branch: latest + deployment-abc1234
+            TAG_LATEST="${IMAGE_BASE}:latest"
+            TAG_DEPLOYMENT="${IMAGE_BASE}:deployment-${GITHUB_SHA::8}"
+            CHART_VERSION="${BASE_CHART_VERSION}-deployment-${GITHUB_SHA::8}"
+            BUILD_TYPE="Deployment branch (production-ready)"
+            DEPLOY_TO_DEV="false"
+            echo "tag-latest=${TAG_LATEST}" >> $GITHUB_OUTPUT
+            echo "tag-deployment=${TAG_DEPLOYMENT}" >> $GITHUB_OUTPUT
+          else
+            # Feature branches: branch-name-abc1234 (deploy to dev)
+            BRANCH_NAME=$(echo "${{ github.ref_name }}" | sed 's/[^a-zA-Z0-9-]/-/g')
+            TAG="${IMAGE_BASE}:${BRANCH_NAME}-${GITHUB_SHA::8}"
+            CHART_VERSION="${BASE_CHART_VERSION}-${BRANCH_NAME}-${GITHUB_SHA::8}"
+            BUILD_TYPE="Development (${BRANCH_NAME} branch)"
+            DEPLOY_TO_DEV="true"
+          fi
+          
+          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+          echo "base=${IMAGE_BASE}" >> $GITHUB_OUTPUT
+          echo "build-type=${BUILD_TYPE}" >> $GITHUB_OUTPUT
+          echo "deploy-to-dev=${DEPLOY_TO_DEV}" >> $GITHUB_OUTPUT
+          echo "chart-version=${CHART_VERSION}" >> $GITHUB_OUTPUT
+          echo "base-chart-version=${BASE_CHART_VERSION}" >> $GITHUB_OUTPUT
+          
+          echo "🏷️ Image tag: ${TAG}"
+          echo "⛵ Chart version: ${CHART_VERSION}"
+          echo "📦 Build type: ${BUILD_TYPE}"
+          echo "🎯 Deploy to dev: ${DEPLOY_TO_DEV}"
+
+      - name: Build and push production image
+        id: build
+        run: |
+          echo "## 🔨 Building Production Image"
+          echo "📦 Production tag: ${{ steps.strategy.outputs.tag }}"
+          echo ""
+          
+          # Build and push production image
+          echo "🚀 Building and pushing production image..."
+          docker build \
+            --target production \
+            --file deploy/Dockerfile \
+            --tag ${{ steps.strategy.outputs.tag }} \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --label org.opencontainers.image.title="MCP Google Drive Server" \
+            --label org.opencontainers.image.description="Model Context Protocol server for Google Drive integration" \
+            --label org.opencontainers.image.source="${{ github.server_url }}/${{ github.repository }}" \
+            --label org.opencontainers.image.url="${{ github.server_url }}/${{ github.repository }}" \
+            --label org.opencontainers.image.revision="${{ github.sha }}" \
+            --label org.opencontainers.image.version="${{ steps.strategy.outputs.chart-version }}" \
+            --label org.opencontainers.image.created="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            --push \
+            .
+          
+          echo "✅ Production image built and pushed successfully"
+
+      - name: Push additional tags for deployment branch
+        if: github.ref_name == 'deployment'
+        run: |
+          echo "🏷️ Pushing additional tags for deployment branch..."
+          docker tag ${{ steps.strategy.outputs.tag }} ${{ steps.strategy.outputs.tag-latest }}
+          docker push ${{ steps.strategy.outputs.tag-latest }}
+          docker tag ${{ steps.strategy.outputs.tag }} ${{ steps.strategy.outputs.tag-deployment }}
+          docker push ${{ steps.strategy.outputs.tag-deployment }}
+          echo "✅ Additional tags pushed successfully"
+
+      - name: Create build summary
+        run: |
+          echo "## 🎯 Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Build Type:** ${{ steps.strategy.outputs.build-type }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Image Tag:** \`${{ steps.strategy.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Chart Version:** \`${{ steps.strategy.outputs.chart-version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Registry:** \`${{ env.REGISTRY }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ github.ref_name }}" = "deployment" ]; then
+            echo "**Additional Tags:**" >> $GITHUB_STEP_SUMMARY
+            echo "- \`${{ steps.strategy.outputs.tag-latest }}\`" >> $GITHUB_STEP_SUMMARY
+            echo "- \`${{ steps.strategy.outputs.tag-deployment }}\`" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "**Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Branch:** ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 🚀 Next Steps" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.strategy.outputs.deploy-to-dev }}" = "true" ]; then
+            echo "This image is ready for deployment to development environment." >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ github.ref_name }}" = "main" ]; then
+            echo "This image is ready for promotion to staging environment." >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ github.ref_name }}" = "deployment" ]; then
+            echo "This image is ready for production deployment." >> $GITHUB_STEP_SUMMARY
+          fi 

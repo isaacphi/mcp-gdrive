@@ -27,7 +27,8 @@
   "scripts": {
     "build": "tsc && shx chmod +x dist/*.js",
     "prepare": "npm run build",
-    "watch": "tsc --watch"
+    "watch": "tsc --watch",
+    "setup-auth": "node scripts/setup-auth.js"
   },
   "dependencies": {
     "@google-cloud/local-auth": "^3.0.1",
