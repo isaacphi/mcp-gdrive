@@ -1,4 +1,5 @@
 # Google Drive server
+[![Trust Score](https://archestra.ai/mcp-catalog/api/badge/quality/isaacphi/mcp-gdrive)](https://archestra.ai/mcp-catalog/isaacphi__mcp-gdrive)
 
 This MCP server integrates with Google Drive to allow listing, reading, and searching files, as well as the ability to read and write to Google Sheets.
 
