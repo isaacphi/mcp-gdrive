@@ -89,10 +89,26 @@ Service account authentication is ideal for:
    - Click "Add Key" → "Create new key"
    - Choose "JSON" format
    - Save the downloaded JSON file securely
-6. **Share Google Drive files/folders with the service account**
-   - Copy the service account email from the JSON file (looks like `xxx@xxx.iam.gserviceaccount.com`)
-   - Share your Google Drive files/folders with this email address (just like sharing with a regular user)
-   - Grant appropriate permissions (Viewer for read-only, Editor for read/write)
+6. **Find Your Service Account Email**
+   - Open the downloaded JSON key file
+   - Look for the `client_email` field - this is your service account email
+   - It will look like: `your-service-account@your-project.iam.gserviceaccount.com`
+   - Copy this email address - you'll need it in the next step
+7. **Share Google Drive files/folders with the service account**
+   
+   ⚠️ **Important**: You must complete this step BEFORE trying to access files through the MCP server. The service account only has access to explicitly shared items.
+   
+   To share files/folders:
+   - Open Google Drive in your browser
+   - Right-click the file or folder you want the MCP server to access
+   - Click "Share"
+   - In the "Add people and groups" field, paste the service account email
+   - Choose permission level:
+     - **Viewer** - for read-only access (gdrive_search, gdrive_read_file, gsheets_read)
+     - **Editor** - for read/write access (includes gsheets_update_cell)
+   - Click "Send" (you can uncheck "Notify people" - the service account won't read emails)
+   
+   💡 **Note**: The service account won't appear in your Google Drive interface. It's only for programmatic access. You'll see it listed under "People with access" when you check sharing permissions on files/folders.
 
 #### Using Service Account Authentication
 
