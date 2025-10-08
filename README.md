@@ -1,8 +1,10 @@
-# Google Drive server
+# Google Drive MCP Server with Service Account Support
 
 This MCP server integrates with Google Drive to allow listing, reading, and searching files, as well as the ability to read and write to Google Sheets.
 
-This project includes code originally developed by Anthropic, PBC, licensed under the MIT License from [this repo](https://github.com/modelcontextprotocol/servers/tree/main/src/gdrive).
+**🆕 This fork adds service account authentication support** - perfect for server-side automation, CI/CD pipelines, and production deployments that don't require browser-based authentication.
+
+This project includes code originally developed by Anthropic, PBC and Phil Isaac, licensed under the MIT License. Original repository: [@isaacphi/mcp-gdrive](https://github.com/isaacphi/mcp-gdrive)
 
 ## Components
 
@@ -54,7 +56,67 @@ The server provides access to Google Drive files:
     - Drawings → PNG
   - Other files are provided in their native format
 
-## Getting started
+## Authentication Methods
+
+This server supports two authentication methods:
+
+1. **Service Account Authentication** (Recommended for automation) - No browser interaction required
+2. **OAuth2 Authentication** (Original method) - Requires browser-based user consent
+
+### Service Account Authentication (New!)
+
+Service account authentication is ideal for:
+- Server-side automation
+- CI/CD pipelines
+- Production deployments
+- Headless environments
+- Any scenario where browser interaction is not possible
+
+#### Setting up Service Account Authentication
+
+1. [Create a new Google Cloud project](https://console.cloud.google.com/projectcreate)
+2. [Enable the Google Drive API](https://console.cloud.google.com/workspace-api/products)
+3. Enable [Google Sheets API](https://console.cloud.google.com/apis/api/sheets.googleapis.com/) and [Google Docs API](https://console.cloud.google.com/marketplace/product/google/docs.googleapis.com)
+4. [Create a Service Account](https://console.cloud.google.com/iam-admin/serviceaccounts)
+   - Go to "IAM & Admin" → "Service Accounts"
+   - Click "Create Service Account"
+   - Give it a descriptive name (e.g., "MCP GDrive Service Account")
+   - Grant it necessary roles (optional, depending on your use case)
+   - Click "Done"
+5. **Create and Download Service Account Key**
+   - Click on the created service account
+   - Go to "Keys" tab
+   - Click "Add Key" → "Create new key"
+   - Choose "JSON" format
+   - Save the downloaded JSON file securely
+6. **Share Google Drive files/folders with the service account**
+   - Copy the service account email from the JSON file (looks like `xxx@xxx.iam.gserviceaccount.com`)
+   - Share your Google Drive files/folders with this email address (just like sharing with a regular user)
+   - Grant appropriate permissions (Viewer for read-only, Editor for read/write)
+
+#### Using Service Account Authentication
+
+Set the `GOOGLE_SERVICE_ACCOUNT_JSON` environment variable to the path of your service account JSON key file:
+
+```json
+{
+  "mcpServers": {
+    "gdrive": {
+      "command": "npx",
+      "args": ["-y", "@asherjn/mcp-gdrive-service-account"],
+      "env": {
+        "GOOGLE_SERVICE_ACCOUNT_JSON": "/path/to/service-account-key.json"
+      }
+    }
+  }
+}
+```
+
+**That's it!** No browser authentication, no OAuth tokens to manage. The server will automatically detect and use service account authentication when the `GOOGLE_SERVICE_ACCOUNT_JSON` environment variable is set.
+
+### OAuth2 Authentication (Original Method)
+
+## Getting started with OAuth2
 
 1. [Create a new Google Cloud project](https://console.cloud.google.com/projectcreate)
 2. [Enable the Google Drive API](https://console.cloud.google.com/workspace-api/products)
@@ -87,14 +149,30 @@ Your OAuth token is saved in the directory specified by the `GDRIVE_CREDS_DIR` e
 
 ### Usage with Desktop App
 
-To integrate this server with the desktop app, add the following to your app's server configuration:
+#### With Service Account (Recommended)
 
 ```json
 {
   "mcpServers": {
     "gdrive": {
       "command": "npx",
-      "args": ["-y", "@isaacphi/mcp-gdrive"],
+      "args": ["-y", "@asherjn/mcp-gdrive-service-account"],
+      "env": {
+        "GOOGLE_SERVICE_ACCOUNT_JSON": "/path/to/service-account-key.json"
+      }
+    }
+  }
+}
+```
+
+#### With OAuth2
+
+```json
+{
+  "mcpServers": {
+    "gdrive": {
+      "command": "npx",
+      "args": ["-y", "@asherjn/mcp-gdrive-service-account"],
       "env": {
         "CLIENT_ID": "<CLIENT_ID>",
         "CLIENT_SECRET": "<CLIENT_SECRET>",
@@ -104,6 +182,83 @@ To integrate this server with the desktop app, add the following to your app's s
   }
 }
 ```
+
+## Local Development
+
+To use this server locally during development:
+
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/asherjn/mcp-gdrive-service-account.git
+   cd mcp-gdrive-service-account
+   ```
+
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Build the server:
+   ```bash
+   npm run build
+   ```
+
+4. Configure your MCP client to use the local build:
+   ```json
+   {
+     "mcpServers": {
+       "gdrive": {
+         "command": "node",
+         "args": ["/path/to/mcp-gdrive-service-account/dist/index.js"],
+         "env": {
+           "GOOGLE_SERVICE_ACCOUNT_JSON": "/path/to/service-account-key.json"
+         }
+       }
+     }
+   }
+   ```
+
+## Comparison: Service Account vs OAuth2
+
+| Feature | Service Account | OAuth2 |
+|---------|----------------|--------|
+| Browser Required | ❌ No | ✅ Yes |
+| Production Ready | ✅ Yes | ⚠️ Limited |
+| CI/CD Compatible | ✅ Yes | ❌ No |
+| Token Refresh | ❌ Not needed | ✅ Required |
+| Setup Complexity | 🟢 Simple | 🟡 Moderate |
+| File Access | Must be shared with SA | User's files |
+
+## Migration from OAuth2 to Service Account
+
+1. Follow the service account setup steps above
+2. Share your Google Drive files/folders with the service account email
+3. Update your configuration to use `GOOGLE_SERVICE_ACCOUNT_JSON` instead of OAuth2 credentials
+4. Remove the OAuth2 environment variables (`CLIENT_ID`, `CLIENT_SECRET`, `GDRIVE_CREDS_DIR`)
+
+## Troubleshooting
+
+### Service Account Issues
+
+**Problem**: "Permission denied" or "File not found" errors
+
+**Solution**: Make sure you've shared the Google Drive files/folders with your service account email address (found in the JSON key file).
+
+**Problem**: "Service account not found"
+
+**Solution**: Verify that the `GOOGLE_SERVICE_ACCOUNT_JSON` environment variable points to the correct JSON key file path and that the file exists.
+
+### OAuth2 Issues
+
+See the original [mcp-gdrive documentation](https://github.com/isaacphi/mcp-gdrive) for OAuth2 troubleshooting.
+
+## Contributing Back
+
+This fork was created to add service account authentication support. If you'd like to see this feature in the original repository, please consider:
+
+1. Opening an issue in the [original repository](https://github.com/isaacphi/mcp-gdrive)
+2. Voting for service account support
+3. Contributing to merge this functionality upstream
 
 ## License
 

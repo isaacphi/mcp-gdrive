@@ -1,22 +1,28 @@
 {
-  "name": "@isaacphi/mcp-gdrive",
-  "version": "0.2.0",
-  "description": "MCP server for interacting with Google Drive and Sheets",
+  "name": "@asherjn/mcp-gdrive-service-account",
+  "version": "1.0.0",
+  "description": "MCP server for interacting with Google Drive and Sheets with service account authentication support",
   "license": "MIT",
   "author": "Phil Isaac",
-  "homepage": "https://github.com/isaacphi/mcp-gdrive",
-  "bugs": "https://github.com/isaacphi/mcp-gdrive/issues",
+  "contributors": [
+    "Josh Nelson (https://github.com/asherjn)"
+  ],
+  "homepage": "https://github.com/asherjn/mcp-gdrive-service-account",
+  "bugs": "https://github.com/asherjn/mcp-gdrive-service-account/issues",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/isaacphi/mcp-gdrive.git"
+    "url": "git+https://github.com/asherjn/mcp-gdrive-service-account.git"
   },
   "keywords": [
     "Google Drive",
     "Google Sheets",
     "MCP",
     "Model Context Protocol",
-    "AI"
+    "AI",
+    "service account",
+    "automation",
+    "server-side"
   ],
   "bin": {
     "mcp-gdrive": "dist/index.js"

@@ -6,6 +6,20 @@ export const SCOPES = [
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/spreadsheets",
 ];
+// Check if service account credentials are available
+function hasServiceAccountCredentials() {
+    const serviceAccountPath = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+    return !!(serviceAccountPath && fs.existsSync(serviceAccountPath));
+}
+// Create service account auth client
+function getServiceAccountAuth() {
+    const serviceAccountPath = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+    console.error("Using service account authentication from:", serviceAccountPath);
+    return new google.auth.GoogleAuth({
+        keyFile: serviceAccountPath,
+        scopes: SCOPES,
+    });
+}
 // Get credentials directory from environment variable or use default
 const CREDS_DIR = process.env.GDRIVE_CREDS_DIR ||
     path.join(path.dirname(new URL(import.meta.url).pathname), "../../../");
@@ -105,6 +119,13 @@ export async function loadCredentialsQuietly() {
 }
 // Get valid credentials, prompting for auth if necessary
 export async function getValidCredentials(forceAuth = false) {
+    // Priority 1: Service Account (no browser needed!)
+    if (hasServiceAccountCredentials()) {
+        console.error("Detected service account credentials, using service account auth");
+        return getServiceAccountAuth();
+    }
+    // Priority 2: OAuth2 (existing flow)
+    console.error("No service account found, using OAuth2 authentication");
     if (!forceAuth) {
         const quietAuth = await loadCredentialsQuietly();
         if (quietAuth) {
@@ -115,6 +136,12 @@ export async function getValidCredentials(forceAuth = false) {
 }
 // Background refresh that never prompts for auth
 export function setupTokenRefresh() {
+    // Skip refresh interval for service accounts (they don't need token refresh)
+    if (hasServiceAccountCredentials()) {
+        console.error("Service account detected, skipping token refresh setup");
+        return;
+    }
+    // Original OAuth refresh logic for user credentials
     console.error("Setting up automatic token refresh interval (45 minutes)");
     return setInterval(async () => {
         try {
