@@ -33,7 +33,7 @@ export async function updateCell(
   await sheets.spreadsheets.values.update({
     spreadsheetId: fileId,
     range: range,
-    valueInputOption: "RAW",
+    valueInputOption: value.startsWith("=") ? "USER_ENTERED" : "RAW",
     requestBody: {
       values: [[value]],
     },
