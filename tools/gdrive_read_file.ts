@@ -1,9 +1,12 @@
 import { google } from "googleapis";
 import { GDriveReadFileInput, InternalToolResponse } from "./types.js";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
 
 export const schema = {
   name: "gdrive_read_file",
-  description: "Read contents of a file from Google Drive",
+  description: "Read contents of a file from Google Drive. Binary files (PDF, images, etc.) are saved locally and the file path is returned.",
   inputSchema: {
     type: "object",
     properties: {
@@ -17,6 +20,7 @@ export const schema = {
 } as const;
 
 const drive = google.drive("v3");
+const DOWNLOAD_DIR = path.join(os.tmpdir(), "gdrive-downloads");
 
 interface FileContent {
   uri?: string;
@@ -29,11 +33,24 @@ export async function readFile(
   args: GDriveReadFileInput,
 ): Promise<InternalToolResponse> {
   const result = await readGoogleDriveFile(args.fileId);
+
+  if (result.localPath) {
+    return {
+      content: [
+        {
+          type: "text",
+          text: `File "${result.name}" (${result.contents.mimeType}) saved to:\n${result.localPath}\n\nUse the Read tool to view its contents.`,
+        },
+      ],
+      isError: false,
+    };
+  }
+
   return {
     content: [
       {
         type: "text",
-        text: `Contents of ${result.name}:\n\n${result.contents.text || result.contents.blob}`,
+        text: `Contents of ${result.name}:\n\n${result.contents.text}`,
       },
     ],
     isError: false,
@@ -42,7 +59,7 @@ export async function readFile(
 
 async function readGoogleDriveFile(
   fileId: string,
-): Promise<{ name: string; contents: FileContent }> {
+): Promise<{ name: string; contents: FileContent; localPath?: string }> {
   // First get file metadata to check mime type
   const file = await drive.files.get({
     fileId,
@@ -94,14 +111,32 @@ async function readGoogleDriveFile(
     mimeType.startsWith("text/") || mimeType === "application/json";
   const content = Buffer.from(res.data as ArrayBuffer);
 
+  // Binary files: save locally and return the path
+  if (!isText) {
+    const localPath = saveToLocal(file.data.name || fileId, content);
+    return {
+      name: file.data.name || fileId,
+      contents: { mimeType },
+      localPath,
+    };
+  }
+
+  // Text files: return content directly
   return {
     name: file.data.name || fileId,
     contents: {
       mimeType,
-      ...(isText
-        ? { text: content.toString("utf-8") }
-        : { blob: content.toString("base64") }),
+      text: content.toString("utf-8"),
     },
   };
+}
+
+function saveToLocal(fileName: string, content: Buffer): string {
+  if (!fs.existsSync(DOWNLOAD_DIR)) {
+    fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+  }
+  const filePath = path.join(DOWNLOAD_DIR, fileName);
+  fs.writeFileSync(filePath, content);
+  return filePath;
 }
 
