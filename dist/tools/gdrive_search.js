@@ -27,9 +27,16 @@ export async function search(args) {
     const drive = google.drive("v3");
     const userQuery = args.query.trim();
     let searchQuery = "";
+    // Drive API query operators that indicate a raw query
+    const driveQueryOperators = [" in ", "mimeType", "modifiedTime", "trashed", "fullText", "sharedWithMe", "owners"];
+    const isRawQuery = driveQueryOperators.some(op => userQuery.includes(op));
     // If query is empty, list all files
     if (!userQuery) {
         searchQuery = "trashed = false";
+    }
+    else if (isRawQuery) {
+        // Pass through raw Drive API queries directly
+        searchQuery = userQuery.includes("trashed") ? userQuery : `(${userQuery}) and trashed = false`;
     }
     else {
         // Escape special characters in the query
@@ -50,6 +57,8 @@ export async function search(args) {
         pageToken: args.pageToken,
         orderBy: "modifiedTime desc",
         fields: "nextPageToken, files(id, name, mimeType, modifiedTime, size)",
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
     });
     const fileList = res.data.files
         ?.map((file) => `${file.id} ${file.name} (${file.mimeType})`)

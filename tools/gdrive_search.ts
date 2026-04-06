@@ -33,9 +33,16 @@ export async function search(
   const userQuery = args.query.trim();
   let searchQuery = "";
 
+  // Drive API query operators that indicate a raw query
+  const driveQueryOperators = [" in ", "mimeType", "modifiedTime", "trashed", "fullText", "sharedWithMe", "owners"];
+  const isRawQuery = driveQueryOperators.some(op => userQuery.includes(op));
+
   // If query is empty, list all files
   if (!userQuery) {
     searchQuery = "trashed = false";
+  } else if (isRawQuery) {
+    // Pass through raw Drive API queries directly
+    searchQuery = userQuery.includes("trashed") ? userQuery : `(${userQuery}) and trashed = false`;
   } else {
     // Escape special characters in the query
     const escapedQuery = userQuery.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -60,6 +67,8 @@ export async function search(
     pageToken: args.pageToken,
     orderBy: "modifiedTime desc",
     fields: "nextPageToken, files(id, name, mimeType, modifiedTime, size)",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
   });
 
   const fileList = res.data.files
