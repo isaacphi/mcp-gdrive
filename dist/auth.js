@@ -59,6 +59,10 @@ async function authenticateWithTimeout(keyfilePath, SCOPES, timeoutMs = 30000) {
     }
 }
 async function authenticateAndSaveCredentials() {
+    if (process.env.GDRIVE_DISABLE_INTERACTIVE_AUTH === "1") {
+        console.error("No usable credentials and interactive auth is disabled (GDRIVE_DISABLE_INTERACTIVE_AUTH=1).", "Provide a valid GDRIVE_SERVICE_ACCOUNT_KEYFILE or .gdrive-server-credentials.json. Exiting.");
+        process.exit(1);
+    }
     console.error("Launching auth flow…");
     console.error("Using credentials path:", credentialsPath);
     const keyfilePath = path.join(CREDS_DIR, "gcp-oauth.keys.json");
