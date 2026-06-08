@@ -39,15 +39,23 @@ const server = new Server(
 // Ensure we have valid credentials before making API calls
 async function ensureAuth() {
   const auth = await getValidCredentials();
+  if (!auth) {
+    throw new Error(
+      "Google Drive authentication is missing or expired. Re-run the OAuth flow or configure GDRIVE_SERVICE_ACCOUNT_KEYFILE.",
+    );
+  }
   google.options({ auth });
   return auth;
 }
 
 async function ensureAuthQuietly() {
   const auth = await loadCredentialsQuietly();
-  if (auth) {
-    google.options({ auth });
+  if (!auth) {
+    throw new Error(
+      "Google Drive authentication is missing or expired. Re-run the OAuth flow or configure GDRIVE_SERVICE_ACCOUNT_KEYFILE.",
+    );
   }
+  google.options({ auth });
   return auth;
 }
 

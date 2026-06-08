@@ -30,6 +30,33 @@ function ensureCredsDirectory() {
 
 const credentialsPath = path.join(CREDS_DIR, ".gdrive-server-credentials.json");
 
+async function loadServiceAccountCredentials() {
+  const keyFile =
+    process.env.GDRIVE_SERVICE_ACCOUNT_KEYFILE ||
+    process.env.GOOGLE_APPLICATION_CREDENTIALS;
+
+  if (!keyFile) {
+    return null;
+  }
+
+  if (!fs.existsSync(keyFile)) {
+    console.error("Configured service account key file does not exist:", keyFile);
+    return null;
+  }
+
+  try {
+    console.error("Loading Google Drive service account credentials from:", keyFile);
+    const auth = new google.auth.GoogleAuth({
+      keyFile,
+      scopes: SCOPES,
+    });
+    return auth;
+  } catch (error) {
+    console.error("Failed to load service account credentials:", error);
+    return null;
+  }
+}
+
 async function authenticateWithTimeout(
   keyfilePath: string,
   SCOPES: string[],
@@ -53,6 +80,13 @@ async function authenticateWithTimeout(
 }
 
 async function authenticateAndSaveCredentials() {
+  if (process.env.GDRIVE_DISABLE_INTERACTIVE_AUTH === "1") {
+    console.error(
+      "No usable credentials and interactive auth is disabled (GDRIVE_DISABLE_INTERACTIVE_AUTH=1).",
+      "Provide a valid GDRIVE_SERVICE_ACCOUNT_KEYFILE or .gdrive-server-credentials.json. Exiting.",
+    );
+    process.exit(1);
+  }
   console.error("Launching auth flow…");
   console.error("Using credentials path:", credentialsPath);
 
@@ -60,13 +94,13 @@ async function authenticateAndSaveCredentials() {
   console.error("Using keyfile path:", keyfilePath);
 
   const auth = await authenticateWithTimeout(keyfilePath, SCOPES);
-  if (auth) {
-    const newAuth = new google.auth.OAuth2();
-    newAuth.setCredentials(auth.credentials);
+  if (!auth) {
+    console.error("Authentication did not complete");
+    return null;
   }
 
   try {
-    const { credentials } = await auth.refreshAccessToken();
+    const credentials = auth.credentials;
     console.error("Received new credentials with scopes:", credentials.scope);
 
     // Ensure directory exists before saving
@@ -96,7 +130,7 @@ export async function loadCredentialsQuietly() {
 
   if (!fs.existsSync(credentialsPath)) {
     console.error("No credentials file found");
-    return null;
+    return await loadServiceAccountCredentials();
   }
 
   try {
@@ -119,21 +153,31 @@ export async function loadCredentialsQuietly() {
       console.error("Attempting to refresh token using refresh_token");
       try {
         const response = await oauth2Client.refreshAccessToken();
-        const newCreds = response.credentials;
+        const newCreds = {
+          ...savedCreds,
+          ...response.credentials,
+          refresh_token:
+            response.credentials.refresh_token ?? savedCreds.refresh_token,
+        };
         ensureCredsDirectory();
         fs.writeFileSync(credentialsPath, JSON.stringify(newCreds, null, 2));
         oauth2Client.setCredentials(newCreds);
         console.error("Token refreshed and saved successfully");
       } catch (error) {
         console.error("Failed to refresh token:", error);
-        return null;
+        return await loadServiceAccountCredentials();
       }
+    }
+
+    if (timeToExpiry < fiveMinutes && !savedCreds.refresh_token) {
+      console.error("Saved credentials are expired and do not include a refresh token");
+      return await loadServiceAccountCredentials();
     }
 
     return oauth2Client;
   } catch (error) {
     console.error("Error loading credentials:", error);
-    return null;
+    return await loadServiceAccountCredentials();
   }
 }
 

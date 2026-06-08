@@ -73,6 +73,12 @@ CLIENT_ID=<CLIENT_ID>
 CLIENT_SECRET=<CLIENT_SECRET>
 ```
 
+For noninteractive environments, you can provide
+`GDRIVE_SERVICE_ACCOUNT_KEYFILE=/path/to/service-account.json` or
+`GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json`. OAuth
+credentials are used first when they are valid; the service account is used as a
+fallback when OAuth credentials are missing or cannot be refreshed.
+
 Make sure to build the server with either `npm run build` or `npm run watch`.
 
 ### Authentication
