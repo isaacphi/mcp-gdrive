@@ -3,12 +3,16 @@ import { google } from "googleapis";
 import fs from "fs";
 import path from "path";
 export const SCOPES = [
-    "https://www.googleapis.com/auth/drive.readonly",
-    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive",
 ];
 // Get credentials directory from environment variable or use default
 const CREDS_DIR = process.env.GDRIVE_CREDS_DIR ||
     path.join(path.dirname(new URL(import.meta.url).pathname), "../../../");
+// Service-account impersonation (domain-wide delegation). When set, the server
+// authenticates with the service-account key found in GDRIVE_CREDS_DIR and acts
+// on behalf of this user. Falls back to the original OAuth flow when unset.
+const IMPERSONATE_USER = process.env.GDRIVE_IMPERSONATE_USER || "";
+const serviceAccountKeyPath = path.join(CREDS_DIR, "sa-key.json");
 // Ensure the credentials directory exists
 function ensureCredsDirectory() {
     try {
@@ -21,6 +25,31 @@ function ensureCredsDirectory() {
     }
 }
 const credentialsPath = path.join(CREDS_DIR, ".gdrive-server-credentials.json");
+// Build a JWT (service-account) auth client that impersonates the target user.
+function buildServiceAccountAuth() {
+    if (!IMPERSONATE_USER) {
+        return null;
+    }
+    if (!fs.existsSync(serviceAccountKeyPath)) {
+        console.error(`GDRIVE_IMPERSONATE_USER is set but service-account key not found at: ${serviceAccountKeyPath}`);
+        return null;
+    }
+    try {
+        const key = JSON.parse(fs.readFileSync(serviceAccountKeyPath, "utf-8"));
+        const auth = new google.auth.JWT({
+            email: key.client_email,
+            key: key.private_key,
+            scopes: SCOPES,
+            subject: IMPERSONATE_USER,
+        });
+        console.error(`Using service-account auth (${key.client_email}) impersonating ${IMPERSONATE_USER}`);
+        return auth;
+    }
+    catch (error) {
+        console.error("Failed to load service-account key:", error);
+        return null;
+    }
+}
 async function authenticateWithTimeout(keyfilePath, SCOPES, timeoutMs = 30000) {
     const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Authentication timed out")), timeoutMs));
     const authPromise = authenticate({
@@ -62,6 +91,11 @@ async function authenticateAndSaveCredentials() {
 }
 // Try to load credentials without prompting for auth
 export async function loadCredentialsQuietly() {
+    // Prefer service-account impersonation when configured.
+    const saAuth = buildServiceAccountAuth();
+    if (saAuth) {
+        return saAuth;
+    }
     console.error("Attempting to load credentials from:", credentialsPath);
     const oauth2Client = new google.auth.OAuth2(process.env.CLIENT_ID, process.env.CLIENT_SECRET);
     if (!fs.existsSync(credentialsPath)) {
